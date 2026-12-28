@@ -1,0 +1,47 @@
+# Local test bench for the two images + Postgres:  docker compose up --build
+# Open http://localhost:8080  (demo@example.com / password123)
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: shop
+      POSTGRES_PASSWORD: shop
+      POSTGRES_DB: shopdb
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shop -d shopdb"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # one-shot job: apply migrations + demo data, then exit
+  migrate:
+    build: ./backend
+    command: ["sh", "-c", "node src/db/migrate.js && node src/db/seed.js"]
+    environment:
+      DATABASE_URL: postgres://shop:shop@db:5432/shopdb
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://shop:shop@db:5432/shopdb
+      JWT_SECRET: local-compose-secret-do-not-use-elsewhere
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:8080"
+    environment:
+      BACKEND_URL: http://backend:4000
+    depends_on:
+      - backend
+
+volumes:
+  pgdata:

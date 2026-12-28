@@ -1,0 +1,75 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# least privilege: the pipeline can only read the repo (widen per job if a stage needs more)
+permissions:
+  contents: read
+
+# a newer push to the same branch cancels the run that is now outdated
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------- Stage 1: lint ----------
+  lint:
+    name: "1 · Lint (${{ matrix.project }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # show both projects' results even if one fails
+      matrix:
+        project: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+
+  # ---------- Stage 2: tests + coverage gate (>= 80%) ----------
+  coverage:
+    name: "2 · Test coverage ≥ 80% (backend)"
+    needs: lint # only runs if every lint job passed
+    runs-on: ubuntu-latest
+    services:
+      postgres: # throwaway DB for the integration tests
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shop
+          POSTGRES_PASSWORD: shop
+          POSTGRES_DB: shopdb_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shop -d shopdb_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgres://shop:shop@localhost:5432/shopdb_test
+      JWT_SECRET: ci-test-secret
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      # The 80% thresholds (lines, branches, functions) live in this npm script,
+      # so the job fails with a non-zero exit code if coverage drops below them.
+      - run: npm run test:coverage
