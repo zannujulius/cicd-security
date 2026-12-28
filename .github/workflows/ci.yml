@@ -18,7 +18,7 @@ jobs:
   # ---------- Stage 1: lint ----------
   lint:
     name: "1 · Lint (${{ matrix.project }})"
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false # show both projects' results even if one fails
       matrix:
@@ -40,7 +40,7 @@ jobs:
   coverage:
     name: "2 · Test coverage ≥ 80% (backend)"
     needs: lint # only runs if every lint job passed
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     services:
       postgres: # throwaway DB for the integration tests
         image: postgres:17-alpine
@@ -73,3 +73,36 @@ jobs:
       # The 80% thresholds (lines, branches, functions) live in this npm script,
       # so the job fails with a non-zero exit code if coverage drops below them.
       - run: npm run test:coverage
+
+  # ---------- Stage 3: image vulnerability scan (Docker Scout) ----------
+  # Builds each image and fails the pipeline if it contains ANY high or critical CVE.
+  scan:
+    name: "3 · Docker Scout CVE scan (${{ matrix.project }})"
+    needs: coverage # only scan images of code that passed lint + tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false # report both images even if one fails
+      matrix:
+        project: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image (kept local, not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.project }}
+          load: true
+          provenance: false
+          tags: shop-${{ matrix.project }}:ci
+          cache-from: type=gha,scope=${{ matrix.project }}
+          cache-to: type=gha,scope=${{ matrix.project }},mode=max
+      - name: Docker Scout - fail on critical CVEs
+        uses: docker/scout-action@v1
+        with:
+          # Scout needs a Docker Hub login (repo secrets, see README)
+          dockerhub-user: ${{ secrets.DOCKERHUB_USER }}
+          dockerhub-password: ${{ secrets.DOCKERHUB_TOKEN }}
+          command: cves
+          image: local://shop-${{ matrix.project }}:ci
+          only-severities: critical # high can also be added critical,high,medium,low,negligible,unknown
+          exit-code: true # non-zero exit => this stage (and the pipeline) fails

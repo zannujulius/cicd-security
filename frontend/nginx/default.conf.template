@@ -1,5 +1,5 @@
-# Rendered at container start: ${BACKEND_URL} is replaced from the environment
-# (the nginx image runs envsubst on /etc/nginx/templates/*.template).
+# ${BACKEND_URL} is replaced when the image is BUILT (see the nginx-conf stage
+# in frontend/Dockerfile); the nginx runtime image has no shell/envsubst.
 server {
     listen 8080;
     server_name _;
