@@ -18,7 +18,7 @@ jobs:
   # ---------- Stage 1: lint ----------
   lint:
     name: "1 · Lint (${{ matrix.project }})"
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     strategy:
       fail-fast: false # show both projects' results even if one fails
       matrix:
@@ -40,7 +40,7 @@ jobs:
   coverage:
     name: "2 · Test coverage ≥ 80% (backend)"
     needs: lint # only runs if every lint job passed
-    runs-on: ubuntu-latest
+    runs-on: self-hosted
     services:
       postgres: # throwaway DB for the integration tests
         image: postgres:17-alpine
