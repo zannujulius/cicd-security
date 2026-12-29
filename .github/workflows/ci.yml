@@ -73,12 +73,44 @@ jobs:
       # The 80% thresholds (lines, branches, functions) live in this npm script,
       # so the job fails with a non-zero exit code if coverage drops below them.
       - run: npm run test:coverage
+      # hand the coverage report to stage 3 (SonarQube)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: backend-lcov
+          path: backend/coverage/lcov.info
+          if-no-files-found: error
 
-  # ---------- Stage 3: image vulnerability scan (Docker Scout) ----------
+  # ---------- Stage 3: static code analysis (SonarQube / SonarCloud) ----------
+  # SAST on the source code itself: bugs, code smells, security hotspots, secrets,
+  # duplication, plus the coverage report from stage 2. Runs BEFORE any image is
+  # built, so we never build/scan an image of code that already fails analysis.
+  sonar:
+    name: "3 · Static analysis (SonarQube)"
+    needs: coverage # needs the lcov report produced by stage 2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history: Sonar needs it to tell new code from old
+      - uses: actions/download-artifact@v8
+        with:
+          name: backend-lcov
+          path: backend/coverage
+      # Node writes lcov paths relative to backend/; Sonar resolves them from the repo root
+      - name: Make lcov paths relative to the repo root
+        run: sed -i 's#^SF:#SF:backend/#' backend/coverage/lcov.info
+      - uses: SonarSource/sonarqube-scan-action@v9
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          # SonarCloud by default; set a repo *variable* SONAR_HOST_URL for self-hosted SonarQube
+          SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL || 'https://sonarcloud.io' }}
+        # settings (sources, coverage path, quality-gate wait) are in sonar-project.properties
+
+  # ---------- Stage 4: image vulnerability scan (Docker Scout) ----------
   # Builds each image and fails the pipeline if it contains ANY high or critical CVE.
   scan:
-    name: "3 · Docker Scout CVE scan (${{ matrix.project }})"
-    needs: coverage # only scan images of code that passed lint + tests
+    name: "4 · Docker Scout CVE scan (${{ matrix.project }})"
+    needs: sonar # only scan images of code that passed lint, tests and static analysis
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false # report both images even if one fails

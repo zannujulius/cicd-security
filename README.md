@@ -70,10 +70,20 @@ Demo login: `demo@example.com` / `password123`.
 
 1. **Lint** — `npm run lint` for backend (ESLint) and frontend (oxlint, warnings fail the build).
 2. **Test coverage ≥ 80%** — `npm run test:coverage` for the backend against a throwaway Postgres service container.
-3. **Docker Scout CVE scan** — builds the backend and frontend images and fails if either contains **any high or critical CVE** (`only-severities: critical,high`, `exit-code: true`).
+3. **Static analysis (SonarQube / SonarCloud)** — SAST on the source: bugs, code smells, security hotspots, hardcoded secrets, duplication, plus the stage-2 coverage report. The step fails if the project's **Quality Gate** fails (`sonar.qualitygate.wait=true`). Settings live in `sonar-project.properties`.
+4. **Docker Scout CVE scan** — builds the backend and frontend images and fails if either contains **any high or critical CVE** (`only-severities: critical,high`, `exit-code: true`).
 
-### One-time setup for stage 3
-Docker Scout needs a Docker Hub login. Create a Docker Hub access token (Account settings → Personal access tokens) and add two repository secrets in GitHub (Settings → Secrets and variables → Actions): `DOCKERHUB_USER` and `DOCKERHUB_TOKEN`. Secrets are not available to pull requests from forks, so the scan stage only works on branches of this repo.
+Order matters: cheap checks on the code first (lint → tests → static analysis), the expensive image build and scan last. Sonar runs *after* the tests because it ingests their coverage report, and *before* the image build so we never build or scan an image of code that already fails analysis. The two scanners are complementary: Sonar analyses **your code** (SAST); Docker Scout analyses **the image's packages** (known CVEs).
+
+### One-time setup for stage 3 (SonarCloud)
+1. Sign in at sonarcloud.io with GitHub, import this repo, and **turn off "Automatic Analysis"** for the project (it conflicts with CI-driven analysis).
+2. Put the project key and organization shown there into `sonar-project.properties` (`sonar.projectKey`, `sonar.organization`).
+3. Create a token (My Account → Security) and add it as the GitHub repo secret `SONAR_TOKEN` (Settings → Secrets and variables → Actions).
+
+For **self-hosted SonarQube** instead: remove `sonar.organization` and add a repo *variable* `SONAR_HOST_URL` (the server must be reachable from GitHub's runners).
+
+### One-time setup for stage 4
+Docker Scout needs a Docker Hub login. Create a Docker Hub access token (Account settings → Personal access tokens) and add two repository secrets: `DOCKERHUB_USER` (your Docker Hub **username**, not the token's name or your email) and `DOCKERHUB_TOKEN`. Secrets are not available to pull requests from forks, so stages 3 and 4 only work on branches of this repo.
 
 ### Run the same scan locally
 ```bash

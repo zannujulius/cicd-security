@@ -10,7 +10,7 @@
     "seed": "node --env-file-if-exists=.env src/db/seed.js",
     "lint": "eslint .",
     "test": "node --env-file-if-exists=.env.test --test --test-concurrency=1 \"tests/**/*.test.js\"",
-    "test:coverage": "node --env-file-if-exists=.env.test --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 --test-coverage-exclude=\"tests/**\" \"tests/**/*.test.js\""
+    "test:coverage": "mkdir -p coverage && node --env-file-if-exists=.env.test --test --test-concurrency=1 --experimental-test-coverage --test-coverage-lines=80 --test-coverage-branches=80 --test-coverage-functions=80 --test-coverage-exclude=\"tests/**\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=coverage/lcov.info \"tests/**/*.test.js\""
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
